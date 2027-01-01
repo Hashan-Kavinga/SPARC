@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>sparc-core checks</title></head>
+<body><pre id="out">running</pre>
+<script src="../static/js/colormaps.js"></script>
+<script src="../static/js/sparc-core.js"></script>
+<script>
+(async function () {
+  const S = window.SPARC, res = {};
+  try {
+    const W = new Float32Array(await (await fetch('../static/data/stc_W_eff_79x1024.f32')).arrayBuffer());
+    S.initSTC(W, 79);
+    const tv = await (await fetch('test_vectors.json')).json();
+    const T = S.makeFixedCode(S.tfcBasis(8)), Cc = S.makeFixedCode(S.chBasis(8));
+    const counts = new Uint16Array(S.NBINS), nz = new Int32Array(S.NBINS), corr = new Float64Array(S.NBINS);
+    const mism = { frh_mf: [], tfc: [], ch: [], stc_idx: [], stc_mf: [], stc_ncc: [] };
+    let maxValErr = 0, maxBErr = 0;
+    tv.cases.forEach((c, ci) => {
+      counts.fill(0); let nnz = 0;
+      c.y.forEach((v, b) => { if (v) { counts[b] = v; nz[nnz++] = b; } });
+      const frh = S.decodeFRH_MF(counts, nz, nnz, corr);
+      const Bt = S.encodeFixed(T, counts, nz, nnz, new Float64Array(8));
+      const Bc = S.encodeFixed(Cc, counts, nz, nnz, new Float64Array(8));
+      c.B_tfc.forEach((v, k) => { maxBErr = Math.max(maxBErr, Math.abs(v - Bt[k])); });
+      const tf = S.decodeFixedZNCC(T, Bt), chh = S.decodeFixedZNCC(Cc, Bc);
+      const code = S.encodeSTC(counts, nz, nnz, 4);
+      const idxOk = Array.from(code.idx).join() === c.stc_idx.join();
+      if (idxOk) c.stc_val.forEach((v, r) => { maxValErr = Math.max(maxValErr, Math.abs(v - code.val[r]) / (Math.abs(v) + 1e-9)); });
+      const smf = S.decodeSTC_MF(code), sncc = S.decodeSTC_NCC(code);
+      const chk = (k, js, py) => { if (js !== py) mism[k].push([ci, js, py]); };
+      chk('frh_mf', frh, c.frh_mf); chk('tfc', tf, c.tfc); chk('ch', chh, c.ch);
+      if (!idxOk) mism.stc_idx.push([ci, Array.from(code.idx), c.stc_idx]);
+      chk('stc_mf', smf, c.stc_mf); chk('stc_ncc', sncc, c.stc_ncc);
+    });
+    res.n_cases = tv.cases.length; res.mismatches = mism; res.max_rel_val_err = maxValErr; res.max_B_tfc_err = maxBErr;
+    res.irf_head_js = Array.from(S.IRF.slice(0, 5)); res.irf_head_py = tv.irf_head;
+    // texture-aware importance map vs OpenCV
+    const L = Float64Array.from(tv.tex.L), Wt = S.textureImportance(L, tv.tex.H, tv.tex.W);
+    let md = 0; for (let i = 0; i < Wt.length; i++) md = Math.max(md, Math.abs(Wt[i] - tv.tex.Wt[i]));
+    res.tex_max_abs_diff = md;
+    // simulator statistics: mean photon count and mean-histogram peak
+    const rnd = S.makeRng(3), acc = new Float64Array(S.NBINS), depth = 3.1, trials = 20000;
+    let tot = 0;
+    for (let t = 0; t < trials; t++) {
+      counts.fill(0); const n = S.simulatePixel(depth, 10, 4, rnd, counts, nz);
+      for (let j = 0; j < n; j++) { acc[nz[j]] += counts[nz[j]]; tot += counts[nz[j]]; }
+    }
+    let pk = 0; for (let i = 1; i < S.NBINS; i++) if (acc[i] > acc[pk]) pk = i;
+    res.sim_mean_photons = tot / trials; res.sim_peak_bin = pk; res.expected_peak_bin = Math.round(depth / S.BIN_M) - 1;
+    const rp = S.makeRng(5); let pm = 0, pv = 0; const lam = 1010, M = 20000;
+    for (let t = 0; t < M; t++) { const k = S.poisson(lam, rp); pm += k; pv += k * k; }
+    pm /= M; res.poisson_mean = pm; res.poisson_var = pv / M - pm * pm;
+    // bundle round trip
+    const sc = await (await fetch('../static/data/scenes.json')).json();
+    const e = sc.eventscape[0], b = await S.loadBundle('../static/data/' + e.file);
+    const gt = b.arrays.gt_depth.data, pr = b.arrays['sparc_depth_250_2'].data;
+    let se = 0; for (let i = 0; i < gt.length; i++) se += (gt[i] - pr[i]) ** 2;
+    res.bundle_rmse_js = Math.sqrt(se / gt.length); res.bundle_rmse_file = e.metrics['0.25']['(10,4)'].rmse;
+    res.ok = true;
+  } catch (err) { res.error = String(err && err.stack || err); }
+  window.__results = res;
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+})();
+</script>
+</body></html>

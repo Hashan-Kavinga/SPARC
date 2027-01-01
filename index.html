@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="description"
+        content="SPARC (WACV 2027): an acquisition-aware compression framework for single-photon LiDAR that decides where photons are measured and how the retained waveforms are represented.">
+  <meta name="keywords" content="Single-photon LiDAR, data compression, sparse representation, RGB-guided adaptive sampling, depth and reflectivity reconstruction, edge computing, WACV 2027">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>SPARC: Scene-Guided Photon Acquisition and Sparse Representation for SP-LiDAR Compression</title>
+
+  <script>
+    window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, chtml: { scale: 1.0 } };
+  </script>
+  <script id="MathJax-script" async
+    src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&family=EB+Garamond:wght@500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./static/css/bulma.min.css">
+  <link rel="stylesheet" href="./static/css/bulma-carousel.min.css">
+  <link rel="stylesheet" href="./static/css/bulma-slider.min.css">
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1.9.4/css/academicons.min.css">
+  <link rel="stylesheet" href="./static/css/index.css">
+  <link rel="stylesheet" href="./static/css/interactive.css">
+  <link rel="stylesheet" href="./static/css/ipe.css">
+
+  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+  <script defer src="./static/js/fontawesome.all.min.js"></script>
+  <script src="./static/js/bulma-carousel.min.js"></script>
+  <script src="./static/js/bulma-slider.min.js"></script>
+  <script src="./static/js/index.js"></script>
+  <script defer src="./static/js/colormaps.js"></script>
+  <script defer src="./static/js/sparc-core.js"></script>
+  <script defer src="./static/js/transform-demo.js"></script>
+  <script defer src="./static/js/spatial-demo.js"></script>
+  <script defer src="./static/js/compare-demo.js"></script>
+  <script defer src="./static/js/site.js"></script>
+</head>
+<body>
+<div class="page">
+
+<header class="hdr">
+  <span class="venue">WACV 2027 &middot; Orlando, Florida &middot; Applications Track</span>
+  <h1 class="ptitle"><span class="short">SPARC</span>Scene-Guided Photon Acquisition and Sparse Representation for SP-LiDAR Compression</h1>
+  <p class="authors"><a href="https://hashan-kavinga.github.io/index.html">Hashan K. Weerasooriya</a>, <a href="https://wjzhang5464.github.io/">Weijian Zhang</a>, <a href="https://engineering.purdue.edu/ChanGroup/stanleychan.html">Stanley H. Chan</a></p>
+  <p class="affs">School of Electrical and Computer Engineering, Purdue University</p>
+  <div class="btns">
+    <!-- Replace each "soon" button with a real link (href, and drop the "off" class) when available. -->
+    <a href="./static/pdf/SPARC_WACV2027.pdf" class="btn" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i>Paper</a>
+    <a class="btn off" aria-disabled="true" title="Coming soon"><i class="fab fa-github"></i>Code (soon)</a>
+  </div>
+</header>
+
+<div class="cols">
+<nav aria-label="Sections">
+  <ul class="nl" id="toc">
+    <li class="dot" aria-hidden="true"></li>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#method">Method</a></li>
+    <li><a href="#explorer">Results</a></li>
+    <li><a href="#comparison">Comparison</a></li>
+    <li><a href="#deployment">Deployment</a></li>
+    <li><a href="#BibTeX">BibTeX</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<section id="overview">
+  <div class="secth"><span class="kicker">Overview</span>
+    <h2 class="h2">Decide where photons are measured, and how they are kept</h2></div>
+<div class="content">
+  <p class="lead">A single-photon LiDAR frame histogram is very large, too large to read out or send at video rate. SPARC uses an RGB
+    image to decide <i>where</i> to measure and keeps only four learned coefficients per measured pixel, then recovers depth and
+    reflectivity straight from that small code.</p>
+  <figure class="fig-block fig-video">
+    <video class="inview" src="./static/videos/sparc_drone.mp4" poster="./static/videos/sparc_drone.jpg" style="aspect-ratio: 1920 / 780"
+           muted loop playsinline controls preload="none" aria-label="Animation: a drone measures a scene with SPARC and a ground receiver reconstructs depth and reflectivity"></video>
+    <figcaption>
+      <b>Video 1.</b> SPARC in action: 12.5% of the pixels are read and about 47&nbsp;kB is sent per frame. The drone and wireless link are illustrative.
+    </figcaption>
+  </figure>
+</div>
+</section>
+
+<section id="method">
+<div class="content">
+
+
+
+          <h4 class="title is-5">Where to measure: RGB-guided sampling</h4>
+
+          <div class="viz-card tdemo sdemo" id="sdemo">
+            <div class="td-head">
+              <span class="kicker">Try it live &middot; sampling lab</span>
+              <p>Pick a scene, a sampling method and the budget \(\rho\) (the fraction of pixels measured). Each white dot is one measured pixel.</p>
+            </div>
+
+            <div class="td-scenebar">
+              <div class="td-scenes" id="sd-scenes" role="group" aria-label="Scene"></div>
+            </div>
+            <div class="td-imgs">
+              <div class="td-imgwrap"><canvas class="sd-img" id="sd-left" role="img" aria-label="RGB guide"></canvas></div>
+              <div class="td-imgwrap"><canvas class="sd-img" id="sd-mask" role="img" aria-label="Sampling mask"></canvas></div>
+            </div>
+            <p class="td-status" id="sd-status" role="status" hidden></p>
+
+            <div class="td-ctrls">
+              <div class="td-ctrl-segs">
+                <div class="field-group">
+                  <span class="flabel flabel-math">Budget \(\rho\)</span>
+                  <div class="segs" id="sd-rho" role="group" aria-label="Sampling budget">
+                    <button class="seg" type="button" data-v="0.125">0.125</button>
+                    <button class="seg" type="button" data-v="0.25">0.25</button>
+                    <button class="seg" type="button" data-v="0.5">0.5</button>
+                    <button class="seg" type="button" data-v="1">1</button>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <span class="flabel">Method</span>
+                  <div class="segs" id="sd-method" role="group" aria-label="Sampling method">
+                    <button class="seg" data-v="uniform">Uniform</button>
+                    <button class="seg" data-v="texture">Texture-aware</button>
+                    <button class="seg" data-v="object">Object-aware</button>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <span class="flabel">Left</span>
+                  <div class="segs" id="sd-view" role="group" aria-label="Left panel">
+                    <button class="seg" data-v="rgb">RGB guide</button>
+                    <button class="seg" data-v="imp">Importance \(I(u,v)\)</button>
+                  </div>
+                  <button class="seg" id="sd-resample" type="button">Resample</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <h4 class="title is-5">What to keep: a learned sparsifying transform</h4>
+          <p>Each histogram is coded with learned atoms that adapt to the detector, and only the \(s = 4\) largest coefficients are kept.</p>
+
+          <div class="viz-card tdemo" id="tdemo">
+            <div class="td-head">
+              <span class="kicker">Try it live &middot; pixel lab</span>
+              <p>Pick a numbered pixel, or click anywhere, to simulate its photons in three detector regimes and compare four learned atoms with a fixed basis given the same budget.</p>
+            </div>
+
+            <div class="td-scenebar">
+              <div class="td-scenes" id="td-scenes" role="group" aria-label="Scene"></div>
+            </div>
+            <div class="td-imgs">
+              <div class="td-imgwrap"><canvas class="td-img" data-view="refl" tabindex="0" role="img" aria-label="Reflectivity"></canvas></div>
+              <div class="td-imgwrap"><canvas class="td-img" data-view="depth" tabindex="0" role="img" aria-label="Depth"></canvas>
+                <div class="td-cbar"><span>1 m</span><i class="td-ramp"></i><span>5 m</span></div></div>
+            </div>
+            
+            <div class="segs td-picks" id="td-picks" role="group" aria-label="Suggested pixels"></div>
+            <div class="td-pix" id="td-pix"></div>
+
+            <div class="td-ctrls">
+              <div class="field-group slider-row">
+                <label for="td-S">\(\bar S\) mean signal photons / pulse: <output id="td-S-out"></output></label>
+                <input type="range" id="td-S" min="1" max="5" step="0.05" value="1">
+              </div>
+              <div class="field-group slider-row">
+                <label for="td-B">\(\bar B\) mean background photons / pulse: <output id="td-B-out"></output></label>
+                <input type="range" id="td-B" min="1" max="5" step="0.1" value="4">
+              </div>
+              <div class="td-ctrl-segs">
+                <div class="field-group">
+                  <span class="flabel">Compare</span>
+                  <div class="segs" id="td-compare" role="group" aria-label="Fixed basis to compare">
+                    <button class="seg" data-v="fourier">Fourier</button>
+                    <button class="seg" data-v="hadamard">Hadamard</button>
+                    <button class="seg" data-v="none">None</button>
+                  </div>
+                </div>
+                <div class="field-group">
+                  <span class="flabel">Cycles</span>
+                  <div class="segs" id="td-cycles" role="group" aria-label="Laser cycles">
+                    <button class="seg" data-v="1000">1k</button>
+                    <button class="seg" data-v="2500">2.5k</button>
+                    <button class="seg" data-v="10000">10k</button>
+                  </div>
+                  <button class="seg" id="td-resample" title="Draw new photons">&#8635; Resample</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="td-status" id="td-status" hidden></p>
+            <div class="td-legend" id="td-legend"></div>
+            <div class="td-mechs">
+              <div class="td-mech" data-r="lowflux">
+                <div class="td-mh"><b>Low-flux</b><span class="td-mmeta"></span></div>
+                <p class="td-mnote">Detections are rare (&lt; 5% of cycles), so dead time never interferes: the counts follow the arrival rate \(\lambda(t)\).</p>
+                <canvas class="td-full"></canvas>
+                <div class="td-sub">Active atoms \(\mathbf{w}_k\) &middot; index and coefficient</div>
+                <div class="td-atoms"></div>
+              </div>
+              <div class="td-mech" data-r="deadtime">
+                <div class="td-mh"><b>Dead-time \(T_d\)</b><span class="td-mmeta"></span></div>
+                <p class="td-mnote">Free-running SPAD, \(T_d = 22\) ns: each detection blinds the detector, leaving a dip after the pulse and ripples.</p>
+                <canvas class="td-full"></canvas>
+                <div class="td-sub">Active atoms \(\mathbf{w}_k\) &middot; index and coefficient</div>
+                <div class="td-atoms"></div>
+              </div>
+              <div class="td-mech" data-r="pileup">
+                <div class="td-mh"><b>Pile-up</b><span class="td-mmeta"></span></div>
+                <p class="td-mnote">Synchronous acquisition: the first photon of each cycle wins, so counts pile up early and decay; the pulse is attenuated.</p>
+                <canvas class="td-full"></canvas>
+                <div class="td-sub">Active atoms \(\mathbf{w}_k\) &middot; index and coefficient</div>
+                <div class="td-atoms"></div>
+              </div>
+            </div>
+            <div class="td-tip" id="td-tip" hidden></div>
+          </div>
+
+          <h4 class="title is-5">Reconstruction: sparseSPADnet</h4>
+          <p>A lightweight network turns the atom indices and coefficients directly into dense depth and reflectivity.</p>
+
+          <figure class="fig-block">
+            <img src="./static/images/fig4_sparsespadnet.png" alt="Overview of sparseSPADnet">
+            <figcaption>
+              <b>Figure 1.</b> The sparseSPADnet architecture.
+    </figcaption>
+          </figure>
+</div>
+</section>
+
+<section id="explorer">
+  <div class="secth"><span class="kicker">Results</span>
+    <h2 class="h2">SPARC on driving scenes</h2></div>
+
+    <figure class="fig-block fig-video vpick" id="deploy-video" data-base="sparc_rel" data-rho="025">
+            <div class="dv-bar">
+              <div class="td-scenes vp-scenes" role="group" aria-label="Scene">
+                <button class="td-scene is-on" type="button" data-s="132" aria-pressed="true"
+                        title="Town01, sequence 132" aria-label="Town01, sequence 132"><img src="./static/videos/thumb_s132.jpg" alt=""></button>
+                <button class="td-scene" type="button" data-s="100" aria-pressed="false"
+                        title="Town02, sequence 100" aria-label="Town02, sequence 100"><img src="./static/videos/thumb_s100.jpg" alt=""></button>
+                <button class="td-scene" type="button" data-s="187" aria-pressed="false"
+                        title="Town03, sequence 187" aria-label="Town03, sequence 187"><img src="./static/videos/thumb_s187.jpg" alt=""></button>
+              </div>
+              <div class="dv-flux-wrap">
+                <span class="flabel flabel-math">Budget \(\rho\)</span>
+                <div class="segs vp-rho" role="group" aria-label="Sampling budget">
+                  <button class="seg" type="button" data-r="0125" aria-pressed="false">0.125</button>
+                  <button class="seg is-on" type="button" data-r="025" aria-pressed="true">0.25</button>
+                  <button class="seg" type="button" data-r="05" aria-pressed="false">0.5</button>
+                  <button class="seg" type="button" data-r="1" aria-pressed="false">1</button>
+                </div>
+              </div>
+              <div class="dv-flux-wrap">
+                <span class="flabel flabel-math">Photons \((S, B)\)</span>
+                <div class="segs vp-flux" role="group" aria-label="Photon level">
+                  <button class="seg is-on" type="button" data-idx="4" aria-pressed="true">(20, 20)</button>
+                  <button class="seg" type="button" data-idx="9" aria-pressed="false">(15, 150)</button>
+                </div>
+              </div>
+            </div>
+            <video src="./static/videos/sparc_rel025_s132_idx4.mp4" poster="./static/videos/sparc_rel025_s132_idx4.jpg"
+                   autoplay muted loop playsinline controls preload="metadata"
+                   aria-label="SPARC outputs, Town01 sequence 132, rho = 0.25, (S, B) = (20, 20)"></video>
+            <figcaption>
+              <b>Video 2.</b> SPARC on three CARLA sequences with texture-aware sampling, simulated photons. Ground truth and SPARC side by side: depth on top, reflectivity below.
+    </figcaption>
+          </figure>
+
+</section>
+
+<section id="comparison">
+  <div class="secth"><span class="kicker">Comparison</span>
+    <h2 class="h2">SPARC against DFT coding and uniform sampling</h2></div>
+  <figure class="viz-card cmp-fig" id="cmp">
+    <div class="dv-bar">
+      <div class="td-scenes vp-scenes" id="cmp-scenes" role="group" aria-label="Scene">
+        <button class="td-scene" type="button" data-v="187" title="City street, sequence 187" aria-label="City street, sequence 187"><img src="./static/images/compare/thumb_187.webp" alt=""></button>
+        <button class="td-scene" type="button" data-v="253" title="Skyline, sequence 253" aria-label="Skyline, sequence 253"><img src="./static/images/compare/thumb_253.webp" alt=""></button>
+        <button class="td-scene" type="button" data-v="230" title="Van, sequence 230" aria-label="Van, sequence 230"><img src="./static/images/compare/thumb_230.webp" alt=""></button>
+        <button class="td-scene" type="button" data-v="120" title="Plaza, sequence 120" aria-label="Plaza, sequence 120"><img src="./static/images/compare/thumb_120.webp" alt=""></button>
+        <button class="td-scene" type="button" data-v="93" title="Row houses, sequence 93" aria-label="Row houses, sequence 93"><img src="./static/images/compare/thumb_93.webp" alt=""></button>
+        <button class="td-scene" type="button" data-v="36" title="Church street, sequence 36" aria-label="Church street, sequence 36"><img src="./static/images/compare/thumb_36.webp" alt=""></button>
+      </div>
+      <div class="dv-flux-wrap"><span class="flabel">Show</span>
+        <div class="segs" id="cmp-view" role="group" aria-label="Depth or reflectivity">
+          <button class="seg" type="button" data-v="depth">Depth</button>
+          <button class="seg" type="button" data-v="refl">Reflectivity</button>
+        </div></div>
+      <div class="dv-flux-wrap"><span class="flabel flabel-math">Budget \(\rho\)</span>
+        <div class="segs" id="cmp-rho" role="group" aria-label="Sampling budget">
+          <button class="seg" type="button" data-v="125">0.125</button>
+          <button class="seg" type="button" data-v="250">0.25</button>
+          <button class="seg" type="button" data-v="500">0.5</button>
+          <button class="seg" type="button" data-v="1000">1</button>
+        </div></div>
+      <div class="dv-flux-wrap"><span class="flabel flabel-math">Photons \((S, B)\)</span>
+        <div class="segs" id="cmp-flux" role="group" aria-label="Photon level">
+          <button class="seg" type="button" data-v="2">(10, 4)</button>
+          <button class="seg" type="button" data-v="4">(20, 20)</button>
+          <button class="seg" type="button" data-v="9">(15, 150)</button>
+          <button class="seg" type="button" data-v="10">(10, 1000)</button>
+        </div></div>
+    </div>
+    <div class="cmp-full">
+      <div class="cmp-cell" data-m="gt"><div class="cmp-im"><img width="512" height="256" alt=""><i class="cmp-box"></i><span class="cmp-tag">Ground truth</span><span class="cmp-na" hidden></span></div></div>
+      <div class="cmp-cell" data-m="dft"><div class="cmp-im"><img width="512" height="256" alt=""><i class="cmp-box"></i><span class="cmp-tag">DFT</span><span class="cmp-na" hidden></span></div></div>
+      <div class="cmp-cell" data-m="uniform"><div class="cmp-im"><img width="512" height="256" alt=""><i class="cmp-box"></i><span class="cmp-tag">Uniform sampling</span><span class="cmp-na" hidden></span></div></div>
+      <div class="cmp-cell is-ours" data-m="sparc"><div class="cmp-im"><img width="512" height="256" alt=""><i class="cmp-box"></i><span class="cmp-tag">SPARC (ours)</span><span class="cmp-na" hidden></span></div></div>
+    </div>
+    <div class="cmp-zoom">
+      <div class="cmp-zc" data-m="gt"><div class="cmp-zi" role="img"></div><span>Ground truth</span></div>
+      <div class="cmp-zc" data-m="dft"><div class="cmp-zi" role="img"></div><span>DFT coding <small>(with same texture-aware sampling)</small></span></div>
+      <div class="cmp-zc" data-m="uniform"><div class="cmp-zi" role="img"></div><span>Uniform spatial sampling <small>(with same STC codes)</small></span></div>
+      <div class="cmp-zc is-ours" data-m="sparc"><div class="cmp-zi" role="img"></div><span>SPARC (ours)</span></div>
+    </div>
+    <p class="cmp-mean" id="cmp-mean" aria-live="polite"></p>
+    <figcaption><b>Figure 2.</b> Full frames, with the orange box enlarged below; zoomed depth colors are stretched to show detail. STC is our learned sparse transform coding; SPARC combines it with texture-aware sampling. Simulated photons on the six CARLA test scenes that none of the networks was trained on. The RMSE or PSNR on each image is for the frame shown.</figcaption>
+  </figure>
+</section>
+
+<section id="deployment">
+  <div class="secth"><span class="kicker">Deployment</span>
+    <h2 class="h2">Embedded on an NVIDIA Jetson AGX Xavier</h2></div>
+<div class="content">
+          <p>YOLOv11-nano finds the objects and a Kalman filter predicts where they move, so the sampling mask is ready before the next pulse.</p>
+
+          <div class="stat-row">
+            <div class="stat"><b>265&nbsp;ms</b><span>compute per frame, excluding disk I/O</span></div>
+            <div class="stat"><b>3.5&nbsp;W</b><span>average GPU power (16.0&nbsp;W total board)</span></div>
+            <div class="stat"><b>7.5&nbsp;GB</b><span>peak unified memory</span></div>
+          </div>
+
+  <figure class="fig-block fig-video">
+    <video class="inview" src="./static/videos/sparc_online.mp4" poster="./static/videos/sparc_online.jpg" style="aspect-ratio: 1920 / 780"
+           muted loop playsinline controls preload="none" aria-label="Animation: per-frame compute timeline of the online pipeline, then playback at about four frames per second"></video>
+    <figcaption>
+      <b>Video 3.</b> One frame in slow motion, then about 4 frames per second. Compute is timed on the Jetson; photons are simulated, and the wireless link and acquisition are not timed.
+    </figcaption>
+  </figure>
+
+          <figure class="fig-block fig-video vpick" id="deploy-kalman" data-base="sparc_kalman">
+            <div class="dv-bar">
+              <div class="td-scenes vp-scenes" role="group" aria-label="Scene">
+                <button class="td-scene is-on" type="button" data-s="132" aria-pressed="true"
+                        title="Town01, sequence 132" aria-label="Town01, sequence 132"><img src="./static/videos/thumb_s132.jpg" alt=""></button>
+                <button class="td-scene" type="button" data-s="100" aria-pressed="false"
+                        title="Town02, sequence 100" aria-label="Town02, sequence 100"><img src="./static/videos/thumb_s100.jpg" alt=""></button>
+                <button class="td-scene" type="button" data-s="187" aria-pressed="false"
+                        title="Town03, sequence 187" aria-label="Town03, sequence 187"><img src="./static/videos/thumb_s187.jpg" alt=""></button>
+              </div>
+              <div class="dv-flux-wrap">
+                <span class="flabel flabel-math">Photons \((S, B)\)</span>
+                <div class="segs vp-flux" role="group" aria-label="Photon level">
+                  <button class="seg is-on" type="button" data-idx="4" aria-pressed="true">(20, 20)</button>
+                  <button class="seg" type="button" data-idx="9" aria-pressed="false">(15, 150)</button>
+                </div>
+              </div>
+            </div>
+            <video src="./static/videos/sparc_kalman_s132_idx4.mp4" poster="./static/videos/sparc_kalman_s132_idx4.jpg"
+                   autoplay muted loop playsinline controls preload="metadata"
+                   aria-label="Object-aware SPARC with Kalman tracking, Town01 sequence 132, (S, B) = (20, 20)"></video>
+            <figcaption>
+              <b>Video 4.</b> Object-aware sampling with Kalman tracks (green) at \(\rho = 0.25\), played at 4&nbsp;fps. Simulated photons, reconstructed offline on a desktop CPU.
+    </figcaption>
+          </figure>
+
+          <script>
+            (function () {
+              var NAME = { '135': 'Town03 sequence 135', '1': 'Town02 sequence 1', '93': 'Town02 sequence 93', '132': 'Town01 sequence 132', '100': 'Town02 sequence 100', '187': 'Town03 sequence 187' };
+              var FLUX = { '4': '(20, 20)', '9': '(15, 150)' };
+              document.querySelectorAll('.vpick').forEach(function (fig) {
+                var v = fig.querySelector('video'), sc = fig.querySelector('.vp-scenes'), fx = fig.querySelector('.vp-flux');
+                var rg = fig.querySelector('.vp-rho'), RHO = { '0125': '0.125', '025': '0.25', '05': '0.5', '1': '1' };
+                var base = fig.dataset.base, what = v.getAttribute('aria-label').split(',')[0], st = { s: sc.querySelector('.is-on').dataset.s, idx: '4', r: fig.dataset.rho || '' };
+                function pick(g, b) { g.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', x === b); }); }
+                function load(keepTime) {
+                  var t = keepTime ? v.currentTime : 0, f = './static/videos/' + base + st.r + '_s' + st.s + '_idx' + st.idx;
+                  v.poster = f + '.jpg'; v.src = f + '.mp4';
+                  v.setAttribute('aria-label', what + ', ' + NAME[st.s] + (st.r ? ', rho = ' + RHO[st.r] : '') + ', (S, B) = ' + FLUX[st.idx]);
+                  v.addEventListener('loadedmetadata', function h() { v.removeEventListener('loadedmetadata', h); v.currentTime = Math.min(t, v.duration || t); v.play().catch(function () {}); });
+                }
+                sc.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || b.dataset.s === st.s) return; st.s = b.dataset.s; pick(sc, b); load(false); });
+                fx.addEventListener('click', function (e) { var b = e.target.closest('.seg'); if (!b || b.dataset.idx === st.idx) return; st.idx = b.dataset.idx; pick(fx, b); load(true); });
+                if (rg) rg.addEventListener('click', function (e) { var b = e.target.closest('.seg'); if (!b || b.dataset.r === st.r) return; st.r = b.dataset.r; pick(rg, b); load(true); });
+              });
+            })();
+          </script>
+
+</div>
+</section>
+
+<section id="BibTeX">
+  <div class="secth"><span class="kicker">Citation</span>
+    <h2 class="h2">BibTeX <button class="btn alt copybib" id="copyBib" type="button" style="height:30px;font-size:12.5px"><i class="far fa-copy"></i>Copy</button></h2></div>
+  <pre class="bib"><code id="bibText">@inproceedings{sparc2027,
+  title     = {SPARC: Scene-Guided Photon Acquisition and Sparse Representation
+               for SP-LiDAR Compression},
+  author    = {Weerasooriya, Hashan K. and Zhang, Weijian and Chan, Stanley H.},
+  booktitle = {IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+  year      = {2027}
+}</code></pre>
+</section>
+
+</main>
+</div>
+
+<footer class="foot">
+  <p>Page style inspired by the <a href="https://inverse-physics-engine.github.io/">IPE project page</a> (CC&nbsp;BY&nbsp;4.0); earlier layout from the
+    <a href="https://github.com/nerfies/nerfies.github.io">Nerfies</a> and <a href="https://pku-yuangroup.github.io/MagicTime/">MagicTime</a> templates.</p>
+</footer>
+</div>
+
+</body>
+</html>
